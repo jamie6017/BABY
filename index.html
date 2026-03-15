@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>一口咬定：吃到寶！</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;600;800&family=Noto+Sans+TC:wght@300;500;700&display=swap');
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #000;
+            font-family: 'Montserrat', 'Noto Sans TC', sans-serif;
+        }
+
+        #webcam {
+            position: fixed;
+            top: 50%; left: 50%;
+            width: 100vw; height: 100vh;
+            transform: translate(-50%, -50%) scaleX(-1);
+            object-fit: cover;
+            z-index: 0;
+        }
+
+        canvas {
+            position: absolute; top: 0; left: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        #danger-border {
+            position: fixed;
+            inset: 0;
+            z-index: 150;
+            pointer-events: none;
+            border: 0px solid rgba(239, 68, 68, 0);
+            box-shadow: inset 0 0 0px rgba(239, 68, 68, 0);
+            transition: opacity 0.3s ease;
+            opacity: 0;
+        }
+
+        @keyframes borderFade {
+            0% { border-color: rgba(239, 68, 68, 0.4); box-shadow: inset 0 0 30px rgba(239, 68, 68, 0.5); }
+            50% { border-color: rgba(239, 68, 68, 0.9); box-shadow: inset 0 0 100px rgba(239, 68, 68, 0.9); }
+            100% { border-color: rgba(239, 68, 68, 0.4); box-shadow: inset 0 0 30px rgba(239, 68, 68, 0.5); }
+        }
+        .danger-active {
+            opacity: 1 !important;
+            border-width: 25px;
+            border-style: solid;
+            animation: borderFade 0.6s infinite ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-5px, 5px); }
+            75% { transform: translate(5px, -5px); }
+        }
+        .shake-effect { animation: shake 0.1s ease-in-out 2; }
+
+        #ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 200;
+            pointer-events: none;
+        }
+
+        .pointer-auto { pointer-events: auto; }
+
+        .glass-premium {
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(25px) saturate(200%);
+            -webkit-backdrop-filter: blur(25px) saturate(200%);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 40px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+        }
+
+        .btn-luxury {
+            background: #ffffff; color: #000;
+            padding: 14px 45px; border-radius: 35px;
+            font-weight: 800; font-size: 0.95rem;
+            letter-spacing: 0.15em; border: none; cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            text-transform: uppercase;
+        }
+        .btn-luxury:active { transform: scale(0.92); opacity: 0.8; }
+
+        @keyframes victoryJump {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-30px) scale(1.1); }
+        }
+        .winner-animate { animation: victoryJump 0.5s ease-in-out infinite; }
+
+        .hidden-ui { display: none !important; }
+        
+        .reveal { animation: revealIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes revealIn {
+            from { opacity: 0; transform: translateY(40px) scale(0.9); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .float-text {
+            position: absolute;
+            color: white; font-weight: 900; font-size: 2.5rem;
+            pointer-events: none; z-index: 250; text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            animation: floatUp 0.7s ease-out forwards;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.5); opacity: 1; }
+            100% { transform: translateY(-120px) scale(1.5); opacity: 0; }
+        }
+
+        #leaderboard-list::-webkit-scrollbar { width: 4px; }
+        #leaderboard-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+        
+        .loading-dots:after {
+            content: '.';
+            animation: dots 1.5s steps(5, end) infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60% { content: '...'; }
+            80%, 100% { content: ''; }
+        }
+    </style>
+</head>
+<body id="game-body">
+
+    <video id="webcam" autoplay playsinline muted></video>
+    <div id="danger-border"></div>
+
+    <div id="ui-layer">
+        <!-- 開始選單 -->
+        <div id="start-menu" class="absolute inset-0 flex items-center justify-center p-6">
+            <div class="glass-premium p-10 w-full max-w-sm text-center pointer-auto reveal">
+                <div class="mb-6 flex justify-center">
+                    <img src="https://i.postimg.cc/HnYNRzTT/Chat-GPT-Image-2026nian3yue5ri-xia-wu05-54-19.png" 
+                         class="w-32 h-32 object-contain drop-shadow-2xl">
+                </div>
+                <h1 class="text-white text-3xl font-bold mb-1 tracking-tight">一口咬定：吃到寶！</h1>
+                
+                <div class="mt-8 mb-6 text-left">
+                    <label class="block text-white/50 text-[10px] font-bold uppercase tracking-widest mb-2 px-1">玩家姓名</label>
+                    <input type="text" id="player-name" maxlength="10" 
+                           class="w-full bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-white text-center focus:outline-none focus:border-white/50 transition-all font-medium"
+                           placeholder="你的名字...">
+                </div>
+
+                <p class="text-white/40 text-[12px] font-light mb-8 leading-relaxed">
+                    挑戰嘴速！限時 15 秒，一次吃一個，<br>吃越多越厲害！準備好了嗎？排行榜見！
+                </p>
+                <button id="start-btn" class="btn-luxury w-full">開始挑戰</button>
+            </div>
+        </div>
+
+        <!-- 結果與排行榜畫面 -->
+        <div id="result-screen" class="absolute inset-0 flex items-center justify-center p-6 hidden-ui">
+            <div class="glass-premium p-8 w-full max-w-md text-center pointer-auto reveal relative overflow-hidden flex flex-col h-[90vh]">
+                
+                <div class="overflow-y-auto pr-2 flex-1" id="result-content">
+                    <h2 class="text-white/40 text-[10px] font-bold uppercase tracking-[0.3em] mb-4">Challenge Result</h2>
+                    
+                    <div id="winner-display" class="flex flex-col items-center mb-6">
+                        <div class="relative">
+                            <img id="winner-img" src="https://i.postimg.cc/vHTj9Sj2/ee.png" class="w-20 h-20 object-contain mb-2 winner-animate">
+                            <div id="medal" class="absolute -top-3 -right-3 text-4xl">🏆</div>
+                        </div>
+                        <h3 class="text-white/60 text-xs font-medium mb-1">本次獲分</h3>
+                        <h2 id="res-winner-name" class="text-3xl font-bold italic text-white">0</h2>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 mb-6 bg-black/20 p-4 rounded-3xl">
+                        <div class="flex flex-col items-center border-r border-white/10">
+                            <span class="text-blue-400 text-[10px] font-bold uppercase mb-1">Boy</span>
+                            <span id="res-val-male" class="text-white text-2xl font-bold">0</span>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <span class="text-pink-400 text-[10px] font-bold uppercase mb-1">Girl</span>
+                            <span id="res-val-female" class="text-white text-2xl font-bold">0</span>
+                        </div>
+                    </div>
+
+                    <div class="text-left mb-4">
+                        <div class="flex items-center justify-between mb-4 border-b border-white/10 pb-2">
+                            <span class="text-white/60 text-xs font-bold uppercase tracking-widest">🏆 榮譽榜</span>
+                        </div>
+                        <div id="leaderboard-list" class="space-y-1 pr-1">
+                            <div class="text-white/20 text-xs py-10 text-center italic loading-dots">讀取中</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <button id="retry-btn" class="btn-luxury w-full py-4 mt-4">再玩一次</button>
+            </div>
+        </div>
+
+        <!-- HUD -->
+        <div id="hud" class="fixed inset-x-0 top-12 px-8 flex justify-between hidden-ui items-center">
+            <div class="glass-premium px-6 h-16 flex flex-col justify-center items-center">
+                <div class="text-[8px] text-white/40 font-bold uppercase tracking-[0.2em]">Timer</div>
+                <div id="hud-timer" class="text-xl font-bold text-white leading-none">15s</div>
+            </div>
+            <div class="flex gap-3">
+                <div class="glass-premium px-5 h-16 flex flex-col justify-center items-center">
+                     <span id="hud-player-display" class="text-[8px] text-white/40 font-bold uppercase tracking-[0.1em] mb-1">PLAYER</span>
+                     <div class="flex items-center gap-4">
+                        <div class="flex items-center gap-2">
+                            <img src="https://i.postimg.cc/vHTj9Sj2/ee.png" class="w-5 h-5 object-contain">
+                            <div id="hud-m" class="text-lg font-bold text-white">0</div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <img src="https://i.postimg.cc/CxXVzVx5/wc.png" class="w-5 h-5 object-contain">
+                            <div id="hud-f" class="text-lg font-bold text-white">0</div>
+                        </div>
+                     </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="countdown-overlay" class="fixed inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm hidden-ui">
+            <div id="countdown-num" class="text-white text-[12rem] font-black italic">3</div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.mjs";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyANbJQSCBgpAjr3-v6u90TpzCaYYko7p6A",
+            authDomain: "wc-plan.firebaseapp.com",
+            projectId: "wc-plan",
+            storageBucket: "wc-plan.firebasestorage.app",
+            messagingSenderId: "861844388384",
+            appId: "1:861844388384:web:daee30404ea85a0920da45",
+            measurementId: "G-49R846LPBD"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appIdString = "mouther-challenge-v2";
+
+        let currentUser = null;
+        let unsubscribeLeaderboard = null;
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                fetchLeaderboard(); 
+            } else {
+                signInAnonymously(auth).catch(err => console.error(err));
+            }
+        });
+
+        function fetchLeaderboard() {
+            if (!currentUser) return;
+            if (unsubscribeLeaderboard) unsubscribeLeaderboard();
+            const colRef = collection(db, 'artifacts', appIdString, 'public', 'data', 'leaderboard');
+            unsubscribeLeaderboard = onSnapshot(colRef, (snapshot) => {
+                let data = [];
+                snapshot.forEach(doc => {
+                    const d = doc.data();
+                    if (d.name && typeof d.score === 'number') data.push(d);
+                });
+                renderLeaderboardUI(data.sort((a, b) => b.score - a.score).slice(0, 20));
+            }, (error) => {
+                renderLeaderboardUI([]);
+            });
+        }
+
+        function renderLeaderboardUI(board) {
+            const list = document.getElementById("leaderboard-list");
+            list.innerHTML = "";
+            if (board.length === 0) {
+                list.innerHTML = `<div class="text-white/20 text-xs py-10 text-center italic">目前尚無挑戰紀錄</div>`;
+                return;
+            }
+            board.forEach((entry, idx) => {
+                const item = document.createElement("div");
+                const isMe = (entry.name === currentPlayerName && entry.score === (scoreBoy + scoreGirl));
+                item.className = `flex items-center justify-between p-2 mb-1 rounded-xl ${isMe ? 'bg-white/20 border border-white/30' : 'bg-white/5'}`;
+                let rankLabel = `<span class="text-[10px] font-black w-5 text-white/40">${idx + 1}</span>`;
+                if(idx === 0) rankLabel = `<span class="w-5 text-xs">🥇</span>`;
+                else if(idx === 1) rankLabel = `<span class="w-5 text-xs">🥈</span>`;
+                else if(idx === 2) rankLabel = `<span class="w-5 text-xs">🥉</span>`;
+                
+                // ▼ 修改：平手顯示 Draw，其它顯示 Boy Win / Girl Win
+                let winnerNote = "";
+                if (entry.winnerType === "Boy") winnerNote = "Boy Win";
+                else if (entry.winnerType === "Girl") winnerNote = "Girl Win";
+                else if (entry.winnerType === "Tie") winnerNote = "Draw";
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        ${rankLabel}
+                        <div class="flex flex-col">
+                            <span class="text-xs font-bold text-white truncate max-w-[140px]">${entry.name}</span>
+                            <span class="text-[8px] font-bold text-white/30 uppercase tracking-tighter">${winnerNote}</span>
+                        </div>
+                    </div>
+                    <span class="text-sm font-black text-white">${entry.score}</span>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        async function saveScoreToCloud(name, score, winnerType) {
+            if (!currentUser) return;
+            try {
+                const colRef = collection(db, 'artifacts', appIdString, 'public', 'data', 'leaderboard');
+                await addDoc(colRef, { name, score, winnerType, timestamp: Date.now(), uid: currentUser.uid });
+            } catch (err) { console.error(err); }
+        }
+
+        // --- 遊戲邏輯與特效 ---
+        const AudioFX = {
+            ctx: new (window.AudioContext || window.webkitAudioContext)(),
+            playPop(freq = 500) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(freq * 0.3, this.ctx.currentTime + 0.12);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.12);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.12);
+            },
+            playTick(freq = 200) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.1);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.1);
+            }
+        };
+
+        let scene, camera, renderer, mouthSpot;
+        let items = [], confetti = [], mouthDebris = [], hearts = [];
+        let scoreBoy = 0, scoreGirl = 0, currentPlayerName = "匿名玩家";
+        let landmarker, lastVideoTime = -1;
+        let mouthOpen = false, isGameActive = false, canScoreNext = true;
+        let timeRemaining = 15, interval = null;
+
+        const texMap = {
+            boy: new THREE.TextureLoader().load('https://i.postimg.cc/vHTj9Sj2/ee.png'),
+            girl: new THREE.TextureLoader().load('https://i.postimg.cc/CxXVzVx5/wc.png'),
+            heart: new THREE.TextureLoader().load('https://i.postimg.cc/hG0sFk7v/heart-red.png')
+        };
+
+        const video = document.getElementById("webcam");
+        const dangerBorder = document.getElementById("danger-border");
+        const hudTimer = document.getElementById("hud-timer");
+        const gameBody = document.getElementById("game-body");
+
+        document.getElementById("start-btn").onclick = validateAndStart;
+        document.getElementById("retry-btn").onclick = runCountdown;
+
+        function validateAndStart() {
+            const nameInput = document.getElementById("player-name");
+            if (!nameInput.value.trim()) return;
+            currentPlayerName = nameInput.value.trim();
+            runCountdown();
+        }
+
+        function runCountdown() {
+            if (AudioFX.ctx.state === 'suspended') AudioFX.ctx.resume();
+            document.getElementById("start-menu").classList.add("hidden-ui");
+            document.getElementById("result-screen").classList.add("hidden-ui");
+            const layer = document.getElementById("countdown-overlay");
+            const num = document.getElementById("countdown-num");
+            layer.classList.remove("hidden-ui");
+            let val = 3; num.innerText = val;
+            AudioFX.playTick(400);
+            const t = setInterval(() => {
+                val--;
+                if(val > 0) { num.innerText = val; AudioFX.playTick(400); }
+                else { clearInterval(t); layer.classList.add("hidden-ui"); startGame(); }
+            }, 1000);
+        }
+
+        function startGame() {
+            confetti.forEach(c => scene.remove(c.mesh)); confetti = [];
+            mouthDebris.forEach(d => scene.remove(d.mesh)); mouthDebris = [];
+            hearts.forEach(h => scene.remove(h.mesh)); hearts = [];
+            
+            scoreBoy = 0; scoreGirl = 0; timeRemaining = 15;
+            updateDisplay();
+            document.getElementById("hud-player-display").innerText = currentPlayerName;
+            document.getElementById("hud").classList.remove("hidden-ui");
+            isGameActive = true;
+            interval = setInterval(() => {
+                timeRemaining--;
+                hudTimer.innerText = timeRemaining + "s";
+                if(timeRemaining <= 5 && timeRemaining > 0) {
+                    dangerBorder.classList.add("danger-active");
+                    AudioFX.playTick(600);
+                } else if (timeRemaining <= 0) { finalizeGame(); }
+            }, 1000);
+        }
+
+        async function finalizeGame() {
+            isGameActive = false;
+            clearInterval(interval);
+            dangerBorder.classList.remove("danger-active");
+            document.getElementById("hud").classList.add("hidden-ui");
+            
+            // ▼ 修改：平手判定 + 使用開場圖 + 獎章 🤝
+            let winnerType = "Tie";
+            if (scoreBoy > scoreGirl) winnerType = "Boy";
+            else if (scoreGirl > scoreBoy) winnerType = "Girl";
+
+            saveScoreToCloud(currentPlayerName, scoreBoy + scoreGirl, winnerType);
+            
+            const winImg = document.getElementById("winner-img");
+            if (winnerType === "Boy") {
+                winImg.src = 'https://i.postimg.cc/vHTj9Sj2/ee.png';
+            } else if (winnerType === "Girl") {
+                winImg.src = 'https://i.postimg.cc/CxXVzVx5/wc.png';
+            } else {
+                // 平手：使用最一開始的那張圖
+                winImg.src = 'https://i.postimg.cc/HnYNRzTT/Chat-GPT-Image-2026nian3yue5ri-xia-wu05-54-19.png';
+            }
+
+            document.getElementById("res-winner-name").innerText = scoreBoy + scoreGirl;
+            document.getElementById("res-val-male").innerText = scoreBoy;
+            document.getElementById("res-val-female").innerText = scoreGirl;
+
+            const medalEl = document.getElementById("medal");
+            medalEl.textContent = (winnerType === "Tie") ? "🤝" : "🏆";
+            
+            document.getElementById("result-screen").classList.remove("hidden-ui");
+            spawnConfetti();
+        }
+
+        function initThree() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            camera.position.z = 5;
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+            mouthSpot = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.42, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }));
+            scene.add(mouthSpot);
+        }
+
+        // --- 特效實作 ---
+        function createMouthDebris(x, y, color) {
+            // 愛心噴發
+            for(let i=0; i<5; i++) {
+                const hMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.4, 0.4), 
+                    new THREE.MeshBasicMaterial({ map: texMap.heart, transparent: true, depthWrite: false })
+                );
+                hMesh.position.set(x, y, 0.5); 
+                scene.add(hMesh);
+                hearts.push({
+                    mesh: hMesh,
+                    vx: (Math.random() - 0.5) * 0.3,
+                    vy: 0.2 + Math.random() * 0.3,
+                    life: 1.0,
+                    vr: (Math.random() - 0.5) * 0.15
+                });
+            }
+            // 碎屑噴發
+            for (let i = 0; i < 8; i++) {
+                const size = 0.05 + Math.random() * 0.1;
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshBasicMaterial({ color: color }));
+                mesh.position.set(x, y, 0);
+                scene.add(mesh);
+                mouthDebris.push({
+                    mesh,
+                    vx: (Math.random() - 0.5) * 0.25,
+                    vy: (Math.random() - 0.5) * 0.25,
+                    life: 1.0,
+                    vr: Math.random() * 0.2
+                });
+            }
+        }
+
+        function spawnConfetti() {
+            const colors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff];
+            for (let i = 0; i < 70; i++) {
+                const mesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.15, 0.3),
+                    new THREE.MeshBasicMaterial({ color: colors[Math.floor(Math.random() * colors.length)], side: THREE.DoubleSide })
+                );
+                mesh.position.set((Math.random() - 0.5) * 12, 7 + Math.random() * 8, 0);
+                scene.add(mesh);
+                confetti.push({ mesh, vy: -0.05 - Math.random() * 0.07, vr: Math.random() * 0.12 });
+            }
+        }
+
+        function showFloatText(x, y) {
+            const div = document.createElement('div');
+            div.className = 'float-text';
+            div.innerText = '+1';
+            const screenX = (x / 11.5 + 0.5) * window.innerWidth;
+            const screenY = (0.5 - y / 10.5 - 0.06) * window.innerHeight;
+            div.style.left = `${screenX}px`;
+            div.style.top = `${screenY}px`;
+            document.getElementById('ui-layer').appendChild(div);
+            setTimeout(() => div.remove(), 700);
+            
+            gameBody.classList.add("shake-effect");
+            setTimeout(() => gameBody.classList.remove("shake-effect"), 150);
+        }
+
+        function spawnItem() {
+            if(!isGameActive) return;
+            const role = Math.random() > 0.5 ? 'boy' : 'girl';
+            const group = new THREE.Group();
+            const ringColor = role === 'boy' ? 0x3b82f6 : 0xec4899;
+            const ring = new THREE.Mesh(new THREE.CircleGeometry(0.45, 32), new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.4 }));
+            group.add(ring);
+            const core = new THREE.Mesh(new THREE.CircleGeometry(0.4, 32), new THREE.MeshBasicMaterial({ map: texMap[role], transparent: true }));
+            core.position.z = 0.01;
+            group.add(core);
+            group.position.set((Math.random()-0.5)*5, 6.5, 0);
+            scene.add(group);
+            items.push({ group, role, ringColor, speed: 0.085 + Math.random()*0.06 });
+        }
+
+        async function setupVision() {
+            const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
+            landmarker = await FaceLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, delegate: "GPU" }, runningMode: "VIDEO", numFaces: 1 });
+            navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: "user" } }).then(stream => { video.srcObject = stream; video.onloadeddata = () => { video.play(); mainLoop(); }; });
+        }
+
+        function updateDisplay() {
+            document.getElementById("hud-m").innerText = scoreBoy;
+            document.getElementById("hud-f").innerText = scoreGirl;
+        }
+
+        function mainLoop() {
+            if (lastVideoTime !== video.currentTime && landmarker) {
+                lastVideoTime = video.currentTime;
+                const results = landmarker.detectForVideo(video, Date.now());
+                if (results.faceLandmarks?.[0]) {
+                    const pts = results.faceLandmarks[0];
+                    
+                    // 【關鍵修正：嘴唇正中間定位】
+                    // 13: 上唇內邊緣底部
+                    // 14: 下唇內邊緣頂部
+                    // 取兩者中點即為「嘴唇交界處」
+                    const cx = (pts[13].x + pts[14].x) / 2;
+                    const cy = (pts[13].y + pts[14].y) / 2;
+                    
+                    // 判斷開合
+                    const mouthDistance = Math.abs(pts[13].y - pts[14].y);
+                    mouthOpen = mouthDistance > 0.052;
+                    if(mouthDistance < 0.025) canScoreNext = true;
+
+                    // 同步圓圈位置
+                    mouthSpot.position.x = (0.5 - cx) * 11.5;
+                    mouthSpot.position.y = (0.5 - cy - 0.06) * 10.5;
+                    mouthSpot.material.opacity = mouthOpen ? 0.9 : 0.4;
+                    mouthSpot.scale.set(mouthOpen ? 1.2 : 1.0, mouthOpen ? 1.2 : 1.0, 1.0);
+                }
+            }
+            if(isGameActive && Math.random() < 0.09) spawnItem();
+
+            for(let i=items.length-1; i>=0; i--) {
+                const item = items[i]; item.group.position.y -= item.speed;
+                if(mouthOpen && canScoreNext && item.group.position.distanceTo(mouthSpot.position) < 0.98) {
+                    if(item.role === 'boy') scoreBoy++; else scoreGirl++;
+                    AudioFX.playPop(item.role === 'boy' ? 420 : 750);
+                    createMouthDebris(item.group.position.x, item.group.position.y, item.ringColor);
+                    showFloatText(item.group.position.x, item.group.position.y);
+                    updateDisplay(); scene.remove(item.group); items.splice(i, 1); canScoreNext = false;
+                } else if(item.group.position.y < -7.5) { scene.remove(item.group); items.splice(i, 1); }
+            }
+
+            // 更新愛心
+            for (let i = hearts.length - 1; i >= 0; i--) {
+                const h = hearts[i];
+                h.mesh.position.x += h.vx;
+                h.mesh.position.y += h.vy;
+                h.mesh.rotation.z += h.vr;
+                h.life -= 0.022;
+                h.mesh.scale.set(h.life * 1.6, h.life * 1.6, h.life * 1.6);
+                h.mesh.material.opacity = h.life;
+                if (h.life <= 0) { scene.remove(h.mesh); hearts.splice(i, 1); }
+            }
+
+            // 更新碎屑
+            for (let i = mouthDebris.length - 1; i >= 0; i--) {
+                const d = mouthDebris[i];
+                d.mesh.position.x += d.vx;
+                d.mesh.position.y += d.vy;
+                d.vy -= 0.01; d.life -= 0.025;
+                d.mesh.scale.set(d.life, d.life, d.life);
+                if (d.life <= 0) { scene.remove(d.mesh); mouthDebris.splice(i, 1); }
+            }
+
+            // 更新彩帶
+            for (let i = confetti.length - 1; i >= 0; i--) {
+                const c = confetti[i];
+                c.mesh.position.y += c.vy;
+                c.mesh.rotation.x += c.vr;
+                c.mesh.rotation.y += c.vr * 0.5;
+                if (c.mesh.position.y < -8.5) { scene.remove(c.mesh); confetti.splice(i, 1); }
+            }
+
+            renderer.render(scene, camera);
+            requestAnimationFrame(mainLoop);
+        }
+
+        initThree();
+        setupVision();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
